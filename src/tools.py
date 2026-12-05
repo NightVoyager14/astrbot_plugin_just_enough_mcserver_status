@@ -36,7 +36,15 @@ class JEMSSJavaTool(FunctionTool[AstrAgentContext]):
     ) -> ToolExecResult:
         server_address = kwargs["server_address"]
         try:
-            server_host, server_port = parse_server_address(server_address)
+            parsed_address = parse_server_address(server_address)
+            # 补全校验时剥去的IPv6方括号
+            server_host = (
+                f"[{parsed_address[0]}]"
+                if ":" in parsed_address[0]
+                else parsed_address[0]
+            )
+            # 由于 mcstatus 会在 port 为 None 自动补为默认端口，所以这里不做处理
+            server_port = parsed_address[1]
             # 重新构建合规地址
             if server_port:
                 java_server_address = f"{server_host}:{server_port}"
@@ -106,6 +114,7 @@ class JEMSSBedrockTool(FunctionTool[AstrAgentContext]):
         server_address = kwargs["server_address"]
         try:
             parsed_address = parse_server_address(server_address)
+            # Bedrock 版本由于直接构建实例所以不能补上方括号
             server_host = parsed_address[0]
             # 由于 mcstatus 会在 port 为 None 自动补为默认端口，所以这里不做处理
             server_port = parsed_address[1]

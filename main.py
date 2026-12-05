@@ -207,6 +207,7 @@ class JEMSSPlugin(Star):
         logger.info(f"Input server address: {server_address}")
         try:
             parsed_address = parse_server_address(server_address)
+            # Bedrock 版本由于直接构建实例所以不能补上方括号，而在 Java 分支单独补上
             server_host = parsed_address[0]
             # 由于 mcstatus 会在 port 为 None 自动补为默认端口，所以这里不做处理
             server_port = parsed_address[1]
@@ -222,6 +223,8 @@ class JEMSSPlugin(Star):
                 server = BedrockServer(server_host, server_port, timeout=3)
                 server_status = await server.async_status()
             else:
+                # 补全校验时剥去的IPv6方括号
+                server_host = f"[{server_host}]" if ":" in server_host else server_host
                 # 重新构建合规地址
                 if server_port:
                     java_server_address = f"{server_host}:{server_port}"
