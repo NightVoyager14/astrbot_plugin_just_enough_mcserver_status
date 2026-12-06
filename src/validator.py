@@ -13,7 +13,14 @@ _ATON_PART = re.compile(r"(?:[0-9]+|0[xX][0-9a-fA-F]+)")
 
 
 def _validate_port(raw_port: str) -> int:
-    """解析并校验端口号"""
+    """解析并校验端口号
+
+    Args:
+        raw_part: 原始输入的端口号字符串
+
+    Returns:
+        形如 `25565` 的字符串
+    """
     if not re.fullmatch(_PORT_PATTERN, raw_port):
         raise InputException(
             PluginErrorCode.INP_INVALID_SERVER_ADDRESS, "Invalid input address."
@@ -28,7 +35,14 @@ def _validate_port(raw_port: str) -> int:
 
 # TODO:细化错误反馈
 def parse_server_address(address: str) -> tuple[str, int | None]:
-    """校验并返回可用的服务器 address"""
+    """校验并返回可用的服务器地址
+
+    Args:
+        address: 原始的用户输入地址
+
+    Returns:
+        形如 `('example.com', None)` 或 `('127.0.0.1', 25565)` 的元组
+    """
     address = address.strip()
     host: str
     port: int | None
@@ -104,3 +118,20 @@ def parse_server_address(address: str) -> tuple[str, int | None]:
             PluginErrorCode.INP_INVALID_SERVER_ADDRESS, "Invalid input address."
         )
     return encoded_host, port
+
+
+def format_address(host: str, port: int | None) -> str:
+    """地址解析的逆向操作，将 host/port 重新构建成完整的地址（IPv6补齐方括号）
+
+    Args:
+        host: 裸主机名或 IP （IPv6 不含方括号）
+        port: 端口号
+
+    Returns:
+        形如 `example.com` 或 `[::1]:25565` 的格式化的地址字符串
+    """
+    host_part = f"[{host}]" if ":" in host else f"{host}"
+    if port is None:
+        return host_part
+    else:
+        return f"{host_part}:{port}"

@@ -16,7 +16,7 @@ from .src.config import PluginConfig, build_config_with_fallback
 from .src.exceptions import InputException, PluginErrorCode
 from .src.renderer import Renderer
 from .src.tools import JEMSSBedrockTool, JEMSSJavaTool
-from .src.validator import parse_server_address
+from .src.validator import format_address, parse_server_address
 
 
 class JEMSSPlugin(Star):
@@ -207,7 +207,7 @@ class JEMSSPlugin(Star):
         logger.info(f"Input server address: {server_address}")
         try:
             parsed_address = parse_server_address(server_address)
-            # Bedrock 版本由于直接构建实例所以不能补上方括号，而在 Java 分支单独补上
+            # Bedrock 版本由于直接构建实例所以不能补上方括号
             server_host = parsed_address[0]
             # 由于 mcstatus 会在 port 为 None 自动补为默认端口，所以这里不做处理
             server_port = parsed_address[1]
@@ -223,13 +223,7 @@ class JEMSSPlugin(Star):
                 server = BedrockServer(server_host, server_port, timeout=3)
                 server_status = await server.async_status()
             else:
-                # 补全校验时剥去的IPv6方括号
-                server_host = f"[{server_host}]" if ":" in server_host else server_host
-                # 重新构建合规地址
-                if server_port:
-                    java_server_address = f"{server_host}:{server_port}"
-                else:
-                    java_server_address = f"{server_host}"
+                java_server_address = format_address(server_host, server_port)
                 server = await JavaServer.async_lookup(java_server_address, timeout=3)
                 # 这里由于mcstatus的默认协议版本为47，Velocity可能会将motd自动降级而不支持hex（webcolor）所以说这里设为26.2的协议版本776
                 server_status = await server.async_status(version=776)
@@ -276,6 +270,7 @@ class JEMSSPlugin(Star):
         # 消息输出信息图片和文字
         motd_text = server_status.motd.to_plain()
         display_name = server_name or server_address
+        formatted_resolved_address = format_address(server.address.host, server.address.port)
 
         # HACK:此处为了排版用了零宽字符，对复制不友好，会引入看不见的字符，但目前仍未想到解决办法
         # TODO:这个地方输出太繁杂了，要改
@@ -290,7 +285,7 @@ class JEMSSPlugin(Star):
                         f"| **地图名称** | {server_status.map_name} |\n"  # pyright: ignore[reportAttributeAccessIssue]
                         f"| **在线人数** | {server_status.players.online} / {server_status.players.max} |\n"
                         f"| **延迟** | {round(server_status.latency, 2)} ms |\n"
-                        f"| **地址** | {server.address.host}:{server.address.port} |\n"
+                        f"| **地址** | {formatted_resolved_address} |\n"
                         "### MOTD\n"
                         "```text \n"
                         f"\u200b{motd_text}\n"
@@ -304,7 +299,7 @@ class JEMSSPlugin(Star):
                         f"🗺 地图名称： {server_status.map_name}\n"  # pyright: ignore[reportAttributeAccessIssue]
                         f"👥  在线人数：{server_status.players.online} / {server_status.players.max}\n"
                         f"⚡  延   迟：{round(server_status.latency, 2)} ms\n"
-                        f"🌐  地址：{server.address.host}:{server.address.port}\n"
+                        f"🌐  地址：{formatted_resolved_address}\n"
                         f"💬  MOTD：\n{motd_text}\n"
                         "═══════════════════════════"
                     )
@@ -319,7 +314,7 @@ class JEMSSPlugin(Star):
                         f"| **服务器版本** | {server_status.version.name}（协议 {server_status.version.protocol}） |\n"
                         f"| **在线人数** | {server_status.players.online} / {server_status.players.max} |\n"
                         f"| **延迟** | {round(server_status.latency, 2)} ms |\n"
-                        f"| **解析地址** | {server.address.host}:{server.address.port} |\n"
+                        f"| **解析地址** | {formatted_resolved_address} |\n"
                         "### MOTD\n"
                         "```text \n"
                         f"\u200b{motd_text}\n"
@@ -332,7 +327,7 @@ class JEMSSPlugin(Star):
                         f"📋  服务器版本：{server_status.version.name}（协议 {server_status.version.protocol}）\n"
                         f"👥  在线人数：{server_status.players.online} / {server_status.players.max}\n"
                         f"⚡  延   迟：{round(server_status.latency, 2)} ms\n"
-                        f"🌐  解析地址：{server.address.host}:{server.address.port}\n"
+                        f"🌐  解析地址：{formatted_resolved_address}\n"
                         f"💬  MOTD：\n{motd_text}\n"
                         "═══════════════════════════"
                     )

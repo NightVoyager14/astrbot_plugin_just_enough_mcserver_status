@@ -10,7 +10,7 @@ from astrbot.core.agent.tool import FunctionTool, ToolExecResult
 from astrbot.core.astr_agent_context import AstrAgentContext
 
 from .exceptions import InputException
-from .validator import parse_server_address
+from .validator import format_address, parse_server_address
 
 
 @dataclass
@@ -23,7 +23,7 @@ class JEMSSJavaTool(FunctionTool[AstrAgentContext]):
             "properties": {
                 "server_address": {
                     "type": "string",
-                    "description": "Minecraft Java Edition server address. Format: 'host[:port]', where port is optional and defaults to 25565. Do NOT include protocol (e.g., 'http://') or trailing slashes. Examples: 'play.example.com:25565' or '127.0.0.1'.",
+                    "description": "Minecraft Java Edition server address. Format: 'host[:port]', where port is optional and defaults to 25565. Do NOT include protocol (e.g., 'http://') or trailing slashes. IPv6 addresses MUST be enclosed in square brackets, e.g., '[::1]:25565' or '[2001:db8::1]:25565'. Examples: 'play.example.com:25565', '127.0.0.1' or '[::1]:25565'.",
                 },
             },
             "required": ["server_address"],
@@ -36,24 +36,13 @@ class JEMSSJavaTool(FunctionTool[AstrAgentContext]):
     ) -> ToolExecResult:
         server_address = kwargs["server_address"]
         try:
-            parsed_address = parse_server_address(server_address)
-            # 补全校验时剥去的IPv6方括号
-            server_host = (
-                f"[{parsed_address[0]}]"
-                if ":" in parsed_address[0]
-                else parsed_address[0]
-            )
-            # 由于 mcstatus 会在 port 为 None 自动补为默认端口，所以这里不做处理
-            server_port = parsed_address[1]
-            # 重新构建合规地址
-            if server_port:
-                java_server_address = f"{server_host}:{server_port}"
-            else:
-                java_server_address = f"{server_host}"
+            server_host, server_port = parse_server_address(server_address)
+            java_server_address = format_address(server_host, server_port)
             server = await JavaServer.async_lookup(java_server_address, timeout=3)
             server_status = await server.async_status()
+            formatted_resolved_address = format_address(server.address.host, server.address.port)
             tool_result = {
-                "address": f"{server.address.host}:{server.address.port}",
+                "address": formatted_resolved_address,
                 "version": {
                     "name": server_status.version.name,
                     "protocol": server_status.version.protocol,
@@ -101,7 +90,7 @@ class JEMSSBedrockTool(FunctionTool[AstrAgentContext]):
             "properties": {
                 "server_address": {
                     "type": "string",
-                    "description": "Minecraft Bedrock Edition server address. Format: 'host[:port]', where port is optional and defaults to 19132. Do NOT include protocol (e.g., 'http://') or trailing slashes. Examples: 'play.example.com:19132' or '127.0.0.1'.",
+                    "description": "Minecraft Bedrock Edition server address. Format: 'host[:port]', where port is optional and defaults to 19132. Do NOT include protocol (e.g., 'http://') or trailing slashes. IPv6 addresses MUST be enclosed in square brackets, e.g., '[::1]:19132' or '[2001:db8::1]:19132'. Examples: 'play.example.com:19132', '127.0.0.1' or '[::1]:19132'.",
                 },
             },
             "required": ["server_address"],
@@ -119,9 +108,10 @@ class JEMSSBedrockTool(FunctionTool[AstrAgentContext]):
             # 由于 mcstatus 会在 port 为 None 自动补为默认端口，所以这里不做处理
             server_port = parsed_address[1]
             server = BedrockServer(server_host, server_port, timeout=3)
+            formatted_address = format_address(server.address.host, server.address.port)
             server_status = await server.async_status()
             tool_result = {
-                "address": f"{server.address.host}:{server.address.port}",
+                "address": formatted_address,
                 "version": {
                     "name": server_status.version.name,
                     "protocol": server_status.version.protocol,
