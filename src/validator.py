@@ -93,6 +93,7 @@ def parse_server_address(address: str) -> tuple[str, int | None]:
         )
 
     # 验证域名
+    # 纯 ASCII 快路径只保证字符集合法且无空标签，label 长度、首尾连字符、xn-- 有效性交给下游 DNS 处理
     if host.isascii():
         if not set(host) <= _ASCII_CHARACTERS:
             raise InputException(
@@ -107,7 +108,7 @@ def parse_server_address(address: str) -> tuple[str, int | None]:
             return host.lower(), port
 
     try:
-        encoded_host = idna.encode(host).decode()
+        encoded_host = idna.encode(host.lower()).decode()  # IDNA 2008不会做大小写统一
     except idna.IDNAError:
         raise InputException(
             PluginErrorCode.INP_INVALID_SERVER_ADDRESS, "Invalid input address."
