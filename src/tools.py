@@ -40,7 +40,9 @@ class JEMSSJavaTool(FunctionTool[AstrAgentContext]):
             java_server_address = format_address(server_host, server_port)
             server = await JavaServer.async_lookup(java_server_address, timeout=3)
             server_status = await server.async_status()
-            formatted_resolved_address = format_address(server.address.host, server.address.port)
+            formatted_resolved_address = format_address(
+                server.address.host, server.address.port
+            )
             tool_result = {
                 "address": formatted_resolved_address,
                 "version": {

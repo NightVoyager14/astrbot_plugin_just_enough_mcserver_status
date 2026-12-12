@@ -270,7 +270,9 @@ class JEMSSPlugin(Star):
         # 消息输出信息图片和文字
         motd_text = server_status.motd.to_plain()
         display_name = server_name or server_address
-        formatted_resolved_address = format_address(server.address.host, server.address.port)
+        formatted_resolved_address = format_address(
+            server.address.host, server.address.port
+        )
 
         # HACK:此处为了排版用了零宽字符，对复制不友好，会引入看不见的字符，但目前仍未想到解决办法
         # TODO:这个地方输出太繁杂了，要改
