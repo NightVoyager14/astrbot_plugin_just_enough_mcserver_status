@@ -1,7 +1,7 @@
 import unittest
 
 from src.exceptions import InputException, PluginErrorCode
-from src.validator import parse_server_address
+from src.validator import parse_server_address, format_address
 
 # 基础合规的地址
 GOOD_ADDRESS = [
@@ -147,6 +147,32 @@ ADDRESS_TO_TEST_SRV = [
     "_minecraft._tcp.中文.中国",
 ]
 
+# 以下是 format 的测试数据
+PARSED_HOST_AND_PORT = [
+    ("127.0.0.1", None),
+    ("127.0.0.1", 25565),
+    ("localhost", None),
+    ("localhost", 25565),
+    # IPv6 需要加方括号
+    ("2001:db8::1", None),
+    ("2001:db8::1", 25565),
+    ("::1", None),
+    ("::1", 25565),
+    ("::", 25565),
+]
+
+EXPECTED_FORMATTED_ADDRESS = [
+    "127.0.0.1",
+    "127.0.0.1:25565",
+    "localhost",
+    "localhost:25565",
+    "[2001:db8::1]",
+    "[2001:db8::1]:25565",
+    "[::1]",
+    "[::1]:25565",
+    "[::]:25565",
+]
+
 
 class TestAddressValidator(unittest.TestCase):
     def test_accept_good_address(self):
@@ -227,3 +253,12 @@ class TestAddressValidator(unittest.TestCase):
                 self.assertEqual(
                     ctx.exception.code, PluginErrorCode.INP_INVALID_SERVER_ADDRESS
                 )
+
+
+class TestAddressFormat(unittest.TestCase):
+    def test_format_address(self):
+        for raw, expected in zip(
+            PARSED_HOST_AND_PORT, EXPECTED_FORMATTED_ADDRESS, strict=True
+        ):
+            with self.subTest(address=raw):
+                self.assertEqual(format_address(raw[0], raw[1]), expected)
