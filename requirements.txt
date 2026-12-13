@@ -1,4 +1,4 @@
-mcstatus>=14.1.0,<15
+mcstatus>=15.0.1,<16
 Pillow
 pydantic
 idna>=3.22,<4
