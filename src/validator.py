@@ -19,7 +19,7 @@ def _validate_port(raw_port: str) -> int:
         raw_part: 原始输入的端口号字符串
 
     Returns:
-        形如 `25565` 的字符串
+        形如 `25565` 的整数端口
     """
     if not re.fullmatch(_PORT_PATTERN, raw_port):
         raise InputException(
@@ -93,7 +93,8 @@ def parse_server_address(address: str) -> tuple[str, int | None]:
         )
 
     # 验证域名
-    # 纯 ASCII 快路径只保证字符集合法且无空标签，label 长度、首尾连字符、xn-- 有效性交给下游 DNS 处理
+    # 纯 ASCII 路径只保证字符集合法且无空标签，label 长度、首尾连字符、xn-- 有效性交给下游 DNS 处理
+    # TODO: 更加严格完善的域名校验实现
     if host.isascii():
         if not set(host) <= _ASCII_CHARACTERS:
             raise InputException(
@@ -107,6 +108,11 @@ def parse_server_address(address: str) -> tuple[str, int | None]:
         else:
             return host.lower(), port
 
+    # 统一与 ASCII 路径的拒绝尾点的行为
+    if host.endswith("."):
+        raise InputException(
+            PluginErrorCode.INP_INVALID_SERVER_ADDRESS, "Invalid input address."
+        )
     try:
         encoded_host = idna.encode(host.lower()).decode()  # IDNA 2008不会做大小写统一
     except idna.IDNAError:
