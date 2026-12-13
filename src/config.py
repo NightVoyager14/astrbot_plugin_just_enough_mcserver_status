@@ -21,7 +21,7 @@ class QuickPingServerConfig(BaseModel):
 class QuickPingConfig(BaseModel):
     servers: list[QuickPingServerConfig] = []
 
-    # TODO:地址是否合规也应该检查
+    # 地址是否合规将在实际查询时检查，这里是否检查留待后议
     @field_validator("servers", mode="after")
     @classmethod
     def check_duplicate_quick_server(cls, servers: list[QuickPingServerConfig]):

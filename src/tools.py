@@ -9,6 +9,9 @@ from astrbot.core.agent.run_context import ContextWrapper
 from astrbot.core.agent.tool import FunctionTool, ToolExecResult
 from astrbot.core.astr_agent_context import AstrAgentContext
 
+from .exceptions import InputException
+from .validator import format_address, parse_server_address
+
 
 @dataclass
 class JEMSSJavaTool(FunctionTool[AstrAgentContext]):
@@ -20,7 +23,7 @@ class JEMSSJavaTool(FunctionTool[AstrAgentContext]):
             "properties": {
                 "server_address": {
                     "type": "string",
-                    "description": "Minecraft Java Edition server address. Format: 'host[:port]', where port is optional and defaults to 25565. Do NOT include protocol (e.g., 'http://') or trailing slashes. Examples: 'play.example.com:25565' or '127.0.0.1'.",
+                    "description": "Minecraft Java Edition server address. Format: 'host[:port]', where port is optional and defaults to 25565. Do NOT include protocol (e.g., 'http://') or trailing slashes. IPv6 addresses MUST be enclosed in square brackets, e.g., '[::1]:25565' or '[2001:db8::1]:25565'. Examples: 'play.example.com:25565', '127.0.0.1' or '[::1]:25565'.",
                 },
             },
             "required": ["server_address"],
@@ -33,10 +36,15 @@ class JEMSSJavaTool(FunctionTool[AstrAgentContext]):
     ) -> ToolExecResult:
         server_address = kwargs["server_address"]
         try:
-            server = await JavaServer.async_lookup(server_address)
+            server_host, server_port = parse_server_address(server_address)
+            java_server_address = format_address(server_host, server_port)
+            server = await JavaServer.async_lookup(java_server_address, timeout=3)
             server_status = await server.async_status()
+            formatted_resolved_address = format_address(
+                server.address.host, server.address.port
+            )
             tool_result = {
-                "address": f"{server.address.host}:{server.address.port}",
+                "address": formatted_resolved_address,
                 "version": {
                     "name": server_status.version.name,
                     "protocol": server_status.version.protocol,
@@ -64,6 +72,10 @@ class JEMSSJavaTool(FunctionTool[AstrAgentContext]):
                     ],
                 }
             return json.dumps(tool_result, ensure_ascii=False, separators=(",", ":"))
+        except InputException as e:
+            logger.error(f"Tool Can't get server information {server_address}")
+            logger.error(f"Tool Error info: {e}")
+            return "Invalid input address."
         except Exception as e:
             logger.error(f"Tool Can't get server information {server_address}")
             logger.error(f"Tool Error info: {e}")
@@ -80,7 +92,7 @@ class JEMSSBedrockTool(FunctionTool[AstrAgentContext]):
             "properties": {
                 "server_address": {
                     "type": "string",
-                    "description": "Minecraft Bedrock Edition server address. Format: 'host[:port]', where port is optional and defaults to 19132. Do NOT include protocol (e.g., 'http://') or trailing slashes. Examples: 'play.example.com:19132' or '127.0.0.1'.",
+                    "description": "Minecraft Bedrock Edition server address. Format: 'host[:port]', where port is optional and defaults to 19132. Do NOT include protocol (e.g., 'http://') or trailing slashes. IPv6 addresses MUST be enclosed in square brackets, e.g., '[::1]:19132' or '[2001:db8::1]:19132'. Examples: 'play.example.com:19132', '127.0.0.1' or '[::1]:19132'.",
                 },
             },
             "required": ["server_address"],
@@ -92,17 +104,16 @@ class JEMSSBedrockTool(FunctionTool[AstrAgentContext]):
     ) -> ToolExecResult:
         server_address = kwargs["server_address"]
         try:
-            if ":" in server_address:
-                server_addresss_parts = server_address.split(":")
-                server_host = server_addresss_parts[0]
-                server_port = int(server_addresss_parts[1])
-            else:
-                server_host = server_address
-                server_port = 19132
+            parsed_address = parse_server_address(server_address)
+            # Bedrock 版本由于直接构建实例所以不能补上方括号
+            server_host = parsed_address[0]
+            # 由于 mcstatus 会在 port 为 None 自动补为默认端口，所以这里不做处理
+            server_port = parsed_address[1]
             server = BedrockServer(server_host, server_port, timeout=3)
+            formatted_address = format_address(server.address.host, server.address.port)
             server_status = await server.async_status()
             tool_result = {
-                "address": f"{server.address.host}:{server.address.port}",
+                "address": formatted_address,
                 "version": {
                     "name": server_status.version.name,
                     "protocol": server_status.version.protocol,
@@ -122,6 +133,10 @@ class JEMSSBedrockTool(FunctionTool[AstrAgentContext]):
             elif server_status.version.brand == "MCEE":
                 tool_result["version"]["brand"] = "Education Edition"
             return json.dumps(tool_result, ensure_ascii=False, separators=(",", ":"))
+        except InputException as e:
+            logger.error(f"Tool Can't get server information {server_address}")
+            logger.error(f"Tool Error info: {e}")
+            return "Invalid input address."
         except Exception as e:
             logger.error(f"Tool Can't get server information {server_address}")
             logger.error(f"Tool Error info: {e}")

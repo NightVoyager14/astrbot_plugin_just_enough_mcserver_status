@@ -260,7 +260,7 @@ class TestConfig(unittest.TestCase):
                 "is_bedrock": False,
                 "address": "jemss.test",
                 "display_name": "JEMSSTest",
-            }
+            },
         ]
         expected_servers = [
             {
