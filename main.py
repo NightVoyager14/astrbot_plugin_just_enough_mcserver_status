@@ -5,7 +5,7 @@ import random
 from pathlib import Path
 from socket import gaierror
 
-from mcstatus import BedrockServer, JavaServer
+from mcstatus import BedrockServer, BedrockTransport, JavaServer
 
 from astrbot import __version__ as astrbot_version
 from astrbot.api import AstrBotConfig, logger
@@ -162,7 +162,6 @@ class JEMSSPlugin(Star):
             yield result
 
     # TODO:实现Pre-1.7的旧版本服务器支持
-    # TODO:IPV6，国际化域名支持
     @filter.command_group("jeping")
     def jeping(self):
         """查询Minecraft Java 服务器有关信息"""
@@ -224,7 +223,9 @@ class JEMSSPlugin(Star):
         # 服务器信息获取
         try:
             if is_bedrock:
-                server = BedrockServer(server_host, server_port, timeout=3)
+                server = BedrockServer(
+                    server_host, server_port, timeout=3, transport=BedrockTransport.AUTO
+                )
                 server_status = await server.async_status()
             else:
                 java_server_address = format_address(server_host, server_port)
@@ -232,36 +233,46 @@ class JEMSSPlugin(Star):
                 # 这里由于mcstatus的默认协议版本为47，Velocity可能会将motd自动降级而不支持hex（webcolor）所以说这里设为26.2的协议版本776
                 server_status = await server.async_status(version=776)
         # TODO:更细致的异常反馈，但是由于mcstatus现在异常处理过于粗略，暂且搁置
-        except gaierror as e:
-            logger.error(
-                f"[{PluginErrorCode.NET_DNS_RESOLUTION}] Cannot get address info: {e}"
-            )
-            yield event.plain_result(
-                "无法解析服务器地址\n"
-                "--------------------------\n"
-                "可能的原因：\n"
-                "- 服务器域名已过期或更改\n"
-                "- 输入的地址格式不正确\n"
-                "- 本地 DNS 解析服务异常\n"
-                "- 网络连接不可用\n"
-                "--------------------------\n"
-                "请检查服务器地址是否正确，或稍后重试"
-            )
-            return
-        except OSError as e:
-            logger.error(f"[{PluginErrorCode.NET_UNEXPECTED}] {e}")
-            yield event.plain_result(
-                "无法连接到服务器\n"
-                "--------------------------\n"
-                "可能的原因：\n"
-                "- 服务器未开启或正在重启\n"
-                "- 端口号错误或未开放\n"
-                "- 服务器已开启但被防火墙拦截\n"
-                "- 该端口并非 Minecraft 服务\n"
-                "- 网络连接不稳定或超时\n\n"
-                "--------------------------\n"
-                "请稍后重试，或核对服务器地址与端口号是否正确"
-            )
+        # 在 mcstatus >= 15.0.0 中用 ExceptionGroup 来包裹 Bedrock 中 NetherNet 与 RakNet 并行探测的错误
+        # mcstatus 中异常类型比较复杂，这里依照官方建议用 Exception 捕捉，再针对特定异常做出特定用户反馈
+        except Exception as e:
+            exception_leaves = list(self._exception_leaves(e))
+            # 这里由于 mcstatus 的 Nethernet 会默认走系统代理，解析错误可能会返回 502 导致解析失败的错误被吞，所以这里改用解析错误优先
+            if exception_leaves and any(
+                isinstance(leaf, gaierror) for leaf in exception_leaves
+            ):
+                logger.error(
+                    f"[{PluginErrorCode.NET_DNS_RESOLUTION}] Failed to resolve address: {e}"
+                )
+                logger.debug("Detail info:", exc_info=e)
+                yield event.plain_result(
+                    "无法解析服务器地址\n"
+                    "--------------------------\n"
+                    "可能的原因：\n"
+                    "- 服务器域名已过期或更改\n"
+                    "- 输入的地址格式不正确\n"
+                    "- 本地 DNS 解析服务异常\n"
+                    "- 网络连接不可用\n"
+                    "--------------------------\n"
+                    "请检查服务器地址是否正确，或稍后重试"
+                )
+            else:
+                logger.error(
+                    f"[{PluginErrorCode.NET_UNEXPECTED}] Failed to get status: {e}"
+                )
+                logger.debug("Detail info:", exc_info=e)
+                yield event.plain_result(
+                    "无法连接到服务器\n"
+                    "--------------------------\n"
+                    "可能的原因：\n"
+                    "- 服务器未开启或正在重启\n"
+                    "- 端口号错误或未开放\n"
+                    "- 服务器已开启但被防火墙拦截\n"
+                    "- 该端口并非 Minecraft 服务\n"
+                    "- 网络连接不稳定或超时\n\n"
+                    "--------------------------\n"
+                    "请稍后重试，或核对服务器地址与端口号是否正确"
+                )
             return
 
         # 信息图片渲染
@@ -279,7 +290,7 @@ class JEMSSPlugin(Star):
         )
 
         # HACK:此处为了排版用了零宽字符，对复制不友好，会引入看不见的字符，但目前仍未想到解决办法
-        # TODO:这个地方输出太繁杂了，要改
+        # TODO:这个地方太繁杂了，应该提取成单个格式化输出函数
         if is_bedrock:
             if self.verified_config.general.is_info_text_enabled:
                 if self.verified_config.text_info.is_markdown_enabled:
@@ -351,6 +362,14 @@ class JEMSSPlugin(Star):
                 "请检查插件配置，其中信息卡片渲染与信息文字输出均被禁用，这会导致插件无法产生任何有用的输出。"
             )
             yield event.plain_result("如果你并非管理员，请将以上提示信息转发给管理员")
+
+    def _exception_leaves(self, exc: Exception):
+        """返回生成器以拆解 mcstatus 抛出的 ExceptionGroup 树的叶子"""
+        if isinstance(exc, ExceptionGroup):
+            for sub in exc.exceptions:
+                yield from self._exception_leaves(sub)
+        else:
+            yield exc
 
     async def terminate(self):
         """可选择实现异步的插件销毁方法，当插件被卸载/停用时会调用。"""
