@@ -16,7 +16,7 @@ def _validate_port(raw_port: str) -> int:
     """解析并校验端口号
 
     Args:
-        raw_part: 原始输入的端口号字符串
+        raw_port: 原始输入的端口号字符串
 
     Returns:
         形如 `25565` 的整数端口
