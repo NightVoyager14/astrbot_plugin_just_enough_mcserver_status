@@ -73,6 +73,24 @@
     - 自定义背景
     - 上传背景图片
 
+## 已知问题
+
+### 基岩版 NetherNet 查询受系统 HTTP 代理影响，而 RakNet 不会
+
+从 mcstatus v15.0 开始，基岩版新增了 NetherNet 查询方式。mcstatus 使用 Python `urllib` 发送其中 HTTP 探测请求，因此会读取系统的 HTTP 代理设置；而 Java 版和旧版 RakNet 无需使用 HTTP，不会受系统 HTTP 代理影响。
+  
+在 HTTP 代理能够正常访问目标服务器时 **NetherNet 仍能够查询成功**。但是可能会因为 NetherNet 查询服务器的代理往返，导致延迟会包含代理的耗时。
+  
+如果代理无法正常访问目标服务器，可能导致：
+
+1. `/beping` 或 Agent Tool `mcbe_server_status` 查询失败（尤其是仅支持 NetherNet 的新版服务器，没有 RakNet 兜底）；
+2. 实际可直连的服务器被报为无法连接。
+
+临时解决方法（任选其一）：
+
+1. 在代理软件中把要查询的服务器域名或 IP 加入绕过/直连规则；
+2. 关闭系统 HTTP 代理（如果需要代理所有流量，可使用 TUN 模式）。
+
 ## 特别感谢
 
 - [mctext](https://github.com/Hexze/mctext) 提供的Minecraft字体文件  
