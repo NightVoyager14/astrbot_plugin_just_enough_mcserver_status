@@ -237,7 +237,7 @@ class JEMSSPlugin(Star):
         # mcstatus 中异常类型比较复杂，这里依照官方建议用 Exception 捕捉，再针对特定异常做出特定用户反馈
         except Exception as e:
             exception_leaves = list(self._exception_leaves(e))
-            # 这里由于 mcstatus 的 Nethernet 会默认走系统代理，解析错误可能会返回 502 导致解析失败的错误被吞，所以这里改用解析错误优先
+            # 这里由于 mcstatus 的 NetherNet 会默认走系统代理，解析错误可能会返回 502 导致解析失败的错误被吞，所以这里改用解析错误优先
             if exception_leaves and any(
                 isinstance(leaf, gaierror) for leaf in exception_leaves
             ):
